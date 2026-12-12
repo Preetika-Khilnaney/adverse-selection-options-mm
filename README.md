@@ -20,29 +20,47 @@ Validation data: before trusting any result on real data, the pipeline is run on
 
 ## Results
 
-### 1. Validation on the simulated market (ground truth known)
+### 1. Real Deribit data: BTC options, 2–8 November 2026
 
-4 days, 42,059 trades, 54 instruments; trained on the first 60%, tested on the last 40%. Full output: [`results/synthetic/results.md`](results/synthetic/results.md).
+53,355 trades across 858 instruments. 48,760 are screen trades; 1,574 negotiated block trades and 4,458 multi-leg package legs are excluded from fills because they never hit a market maker's screen quotes. Trained on the first 60% of the week, tested on the last 40%. Full output: [`results/deribit/results.md`](results/deribit/results.md).
 
-| Strategy | Fill rate | Adverse fills | P&L per fill (USD) | Hourly Sharpe | Max inventory (lots) | Informed fill rate | Uninformed fill rate |
-|---|---|---|---|---|---|---|---|
-| Fixed spread | 33.2% | 21.3% | 14.25 | 1.62 | 35.1 | 8.4% | 35.9% |
-| GLFT (inventory-aware) | 38.5% | 28.6% | 11.97 | 2.71 | 26.3 | 13.7% | 41.2% |
-| GLFT + toxicity (pre-trade) | 37.2% | 27.6% | 12.56 | 2.71 | 27.9 | 11.6% | 40.0% |
-| GLFT + toxicity (RFQ) | 37.3% | 27.8% | 12.93 | 2.78 | 27.8 | 11.6% | 40.1% |
-| Oracle (unattainable) | 42.6% | 14.2% | 15.86 | 3.25 | 31.4 | 16.8% | 45.4% |
+| Strategy | Fill rate | Adverse fills | P&L total (USD) | P&L per fill (USD) | Hourly Sharpe |
+|---|---|---|---|---|---|
+| Fixed spread | 18.4% | 15.1% | 3,105 | 0.86 | 0.10 |
+| GLFT (inventory-aware) | 24.2% | 23.7% | 5,947 | 1.26 | 0.16 |
+| GLFT + toxicity (pre-trade) | 22.7% | 20.5% | 7,914 | 1.78 | 0.26 |
+| GLFT + toxicity (pre-trade, shift ×4) | 19.8% | 16.6% | — | 2.86 | 0.45 |
+| Oracle (unattainable) | 22.1% | 12.7% | 16,693 | 3.87 | 0.53 |
 
-What this shows:
-- **Inventory control works:** GLFT skewing raises the hourly Sharpe from 1.62 to 2.71 and cuts peak inventory by a quarter, at a small cost in total P&L.
-- **The toxicity shift filters informed flow selectively:** with RFQ features it cuts the informed fill rate from 13.7% to 11.6% (−15%) while the uninformed fill rate falls only from 41.2% to 40.1% (−3%); P&L per fill rises 8%. Scaling the shift up (see the frontier table in the full results) trades more fill rate for more edge.
-- **Detection is hard before the trade:** ranking trades by predicted toxicity, the model separates informed from uninformed takers with AUC 0.70 using RFQ information, but only 0.62 from pre-trade information alone. Seeing the request (size, block) matters.
-- **The gap to the oracle is large:** most adverse selection here is not predictable from these features, which bounds what any quoting rule can achieve.
+Findings:
+- **Toxic flow is predictable before the trade.** From pre-trade information alone, the model ranks toxic trades with AUC 0.79 (correlation 0.33 between predicted and realised impact). A model on order-flow features only (Hawkes intensities, flow imbalance, index momentum, timing), with no option attributes at all, still reaches AUC 0.75.
+- **Pricing it in pays.** Adding the predicted adverse move to the quote cuts adverse fills from 23.7% to 20.5% and raises P&L per fill by 41% and hourly Sharpe from 0.16 to 0.26, while the fill rate falls only from 24.2% to 22.7%. Scaling the shift up moves further along the trade-off: at ×4, adverse fills fall to 16.6% and Sharpe reaches 0.45, close to the oracle's 0.53.
+- **Toxicity is concentrated and fast.** Almost all of it sits in the top fifth of predicted trades, and it arrives within the first 5 seconds, before the delta hedge is on (`fig1_markouts_by_toxicity.png`). The informed flow is mainly directional, so faster hedging is worth about as much as wider quotes.
+- **Index momentum in the option's delta direction is the strongest dynamic signal**, followed by delta-weighted order flow and the Hawkes intensity of same-side flow.
+- **RFQ information adds little here** (AUC 0.797 vs 0.794), because negotiated blocks are excluded from the fills; only trade size remains.
+- **Order flow is self-exciting but short-lived:** a fitted branching ratio of about 0.37 and a memory under a second, once same-millisecond sweeps are merged into single parent orders.
 
-These numbers validate the *method*. The *size* of the effect depends on how informed traders were planted, so it says nothing yet about real markets.
+One week of one underlying is a small sample: treat these as first evidence, not a trading result.
 
-### 2. Real Deribit data
+### 2. Validation on a simulated market (ground truth known)
 
-_To be filled in after running the study on downloaded trades (see below)._
+Before trusting real-data results, the pipeline is run on a simulated market with planted informed traders. Full output: [`results/synthetic/results.md`](results/synthetic/results.md).
+
+| Strategy | Hourly Sharpe | Max inventory (lots) | Informed fill rate | Uninformed fill rate |
+|---|---|---|---|---|
+| Fixed spread | 1.71 | 22.0 | 9.4% | 38.5% |
+| GLFT (inventory-aware) | 4.30 | 11.2 | 11.6% | 41.4% |
+| GLFT + toxicity (pre-trade) | 4.22 | 10.4 | 9.6% | 39.5% |
+| GLFT + toxicity (RFQ) | 4.43 | 11.2 | 9.6% | 39.6% |
+
+The toxicity shift cuts fills against informed traders by 17% while losing only about 5% of uninformed fills, and the method identifies informed traders better than chance (AUC 0.61 pre-trade, 0.64 with trade size). The size of these effects depends on how informed traders were planted; the simulation checks the method, the real data measures the effect.
+
+### What the real data taught the method
+
+The first run on real data exposed three measurement problems that the simulation did not, and fixing them changed the conclusions:
+1. A volatility level built as the median IV of whatever traded each minute was dominated by *composition* noise (3.7 vol points a minute). It is now chain-linked from same-instrument IV changes (0.07 vol points a minute).
+2. 32% of trades share a millisecond with another trade (sweeps and packages). They are merged into parent orders for the Hawkes process.
+3. Block trades and package legs are excluded from fills.
 
 ## How to run
 
@@ -84,6 +102,8 @@ results/           outputs (tables, figures, JSON)
 
 ## Limitations
 
+- The exchange mark price is used as fair value. On Deribit, 38% of screen trades print on the other side of the mark, so the mark is a noisy reference; order-book mid prices would be better.
+- One week of BTC options; the test period is under three days.
 - No queue position or competition: a filled trade might in reality have gone to a faster market maker.
 - The vega approximation assumes parallel implied-volatility moves; skew and term-structure risk are not hedged.
 - Inventory is not carried for theta and gamma beyond the markout horizon.

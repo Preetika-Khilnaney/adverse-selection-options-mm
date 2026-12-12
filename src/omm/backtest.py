@@ -32,6 +32,7 @@ class BacktestConfig:
     clip_contracts: float = 5.0      # maximum size we fill per trade
     hedge_cost_bps: float = 1.0      # cost of the delta hedge, basis points of notional
     min_delta_volpts: float = 0.02   # tightest quote allowed
+    max_fill_lots: float = 2.0       # max vega per fill, in lots (long-dated options carry a lot of vega)
 
 
 @dataclass
@@ -74,7 +75,7 @@ def run(df: pd.DataFrame, quoter: GLFTQuoter, level: pd.Series, cfg: BacktestCon
         delta = float(adverse_selection_shift(delta, shift[i], floor=cfg.min_delta_volpts))
         if delta > paid[i]:
             continue
-        size = min(amt[i], cfg.clip_contracts)
+        size = min(amt[i], cfg.clip_contracts, cfg.max_fill_lots * quoter.lot_vega / vega[i])
         pnl = size * (vega[i] * (delta - hedged[i]) - hedge_fee[i])
         dv = -s[i] * size * vega[i]
         inv += dv

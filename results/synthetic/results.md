@@ -1,8 +1,8 @@
 # Results (2026-11-02 08:00:05.397000+00:00 to 2026-11-06 07:59:58.427000+00:00)
 
-- Trades analysed: 42,059 across 54 instruments
+- Trades analysed: 42,059 across 54 instruments (40,825 screen trades; 1,226 block and 8 multi-leg trades excluded from fills)
 - Median spread paid by takers: 0.346 vol points
-- Share of toxic trades (hedged impact > median spread): 5s: 5.1%, 60s: 21.1%, 300s: 35.5%
+- Share of toxic trades (hedged impact > median spread): 5s: 4.3%, 60s: 13.4%, 300s: 33.5%
 
 ## Hawkes process (taker buys, taker sells)
 
@@ -15,46 +15,46 @@
 
 | Feature set | AUC (toxic) | corr(pred, realised impact) | AUC vs ground truth |
 |---|---|---|---|
-| pre_trade | 0.558 | 0.027 | 0.618 |
-| rfq | 0.556 | 0.047 | 0.703 |
+| pre_trade | 0.614 | 0.023 | 0.610 |
+| rfq | 0.617 | 0.028 | 0.639 |
 
 ## Backtest (test period)
 
 | Strategy | Fill rate | Adverse fills | P&L total (USD) | P&L per fill | Hourly Sharpe | Max inventory (lots) |
 |---|---|---|---|---|---|---|
-| fixed spread | 33.2% | 21.3% | 79,545 | 14.25 | 1.62 | 35.1 |
-| GLFT (inventory-aware) | 38.5% | 28.6% | 77,528 | 11.97 | 2.71 | 26.3 |
-| GLFT + toxicity (pre-trade) | 37.2% | 27.6% | 78,608 | 12.56 | 2.71 | 27.9 |
-| GLFT + toxicity (RFQ) | 37.3% | 27.8% | 81,164 | 12.93 | 2.78 | 27.8 |
-| oracle (unattainable) | 42.6% | 14.2% | 113,455 | 15.86 | 3.25 | 31.4 |
+| fixed spread | 36.1% | 16.4% | 57,902 | 9.82 | 1.71 | 22.0 |
+| GLFT (inventory-aware) | 39.0% | 19.8% | 57,451 | 9.02 | 4.30 | 11.2 |
+| GLFT + toxicity (pre-trade) | 37.1% | 18.3% | 59,014 | 9.74 | 4.22 | 10.4 |
+| GLFT + toxicity (RFQ) | 37.1% | 18.2% | 59,060 | 9.74 | 4.43 | 11.2 |
+| oracle (unattainable) | 42.1% | 9.3% | 71,853 | 10.45 | 4.53 | 15.3 |
 
 ### Who gets filled (simulated data only: ground truth known)
 
 | Strategy | Fill rate, informed takers | Fill rate, uninformed takers |
 |---|---|---|
-| fixed spread | 8.4% | 35.9% |
-| GLFT (inventory-aware) | 13.7% | 41.2% |
-| GLFT + toxicity (pre-trade) | 11.6% | 40.0% |
-| GLFT + toxicity (RFQ) | 11.6% | 40.1% |
-| oracle (unattainable) | 16.8% | 45.4% |
+| fixed spread | 9.4% | 38.5% |
+| GLFT (inventory-aware) | 11.6% | 41.4% |
+| GLFT + toxicity (pre-trade) | 9.6% | 39.5% |
+| GLFT + toxicity (RFQ) | 9.6% | 39.6% |
+| oracle (unattainable) | 14.8% | 44.5% |
 
 ### Scaling the toxicity shift
 
 | Model | Scale | Fill rate | Adverse fills | P&L per fill | Hourly Sharpe |
 |---|---|---|---|---|---|
-| pre_trade | 0.0 | 38.5% | 28.6% | 11.97 | 2.71 |
-| pre_trade | 0.5 | 38.0% | 28.1% | 12.29 | 2.72 |
-| pre_trade | 1.0 | 37.2% | 27.6% | 12.56 | 2.71 |
-| pre_trade | 1.5 | 36.8% | 27.5% | 12.76 | 2.65 |
-| pre_trade | 2.0 | 36.6% | 27.6% | 12.58 | 2.71 |
-| pre_trade | 3.0 | 36.0% | 27.7% | 13.13 | 2.81 |
-| pre_trade | 4.0 | 35.9% | 28.3% | 12.93 | 2.59 |
-| rfq | 0.0 | 38.5% | 28.6% | 11.97 | 2.71 |
-| rfq | 0.5 | 38.0% | 28.1% | 12.40 | 2.83 |
-| rfq | 1.0 | 37.3% | 27.8% | 12.93 | 2.78 |
-| rfq | 1.5 | 36.8% | 27.5% | 13.21 | 2.87 |
-| rfq | 2.0 | 36.5% | 27.5% | 13.21 | 3.11 |
-| rfq | 3.0 | 35.9% | 27.0% | 13.62 | 2.99 |
-| rfq | 4.0 | 35.2% | 27.2% | 13.98 | 2.81 |
+| pre_trade | 0.0 | 39.0% | 19.8% | 9.02 | 4.30 |
+| pre_trade | 0.5 | 38.0% | 19.0% | 9.36 | 4.45 |
+| pre_trade | 1.0 | 37.1% | 18.3% | 9.74 | 4.22 |
+| pre_trade | 1.5 | 36.5% | 17.6% | 9.94 | 4.40 |
+| pre_trade | 2.0 | 36.0% | 17.4% | 10.11 | 4.34 |
+| pre_trade | 3.0 | 35.0% | 17.7% | 10.34 | 4.15 |
+| pre_trade | 4.0 | 34.5% | 19.1% | 10.33 | 3.98 |
+| rfq | 0.0 | 39.0% | 19.8% | 9.02 | 4.30 |
+| rfq | 0.5 | 38.0% | 19.1% | 9.44 | 4.46 |
+| rfq | 1.0 | 37.1% | 18.2% | 9.74 | 4.43 |
+| rfq | 1.5 | 36.5% | 17.8% | 9.95 | 4.65 |
+| rfq | 2.0 | 35.9% | 17.7% | 10.23 | 4.67 |
+| rfq | 3.0 | 35.2% | 18.1% | 10.34 | 4.40 |
+| rfq | 4.0 | 34.7% | 20.0% | 10.27 | 4.07 |
 
 Figures: fig1_markouts_by_toxicity.png, fig2_cumulative_pnl.png, fig3_frontier.png, fig4_hawkes_qq.png

@@ -108,8 +108,15 @@ delta-hedges after a latency $L_h$ (seconds), the relevant impact is
 \end{equation}
 which keeps the delta risk over $[t,t+L_h]$ and all volatility and gamma risk. $V_{t+h}$ is a full
 repricing at $(S_{t+h},\,T-h,\,\sigma_{t+h})$ where $\sigma_{t+h}$ is the instrument's last observed mark
-IV at or before $t+h$ plus the change in a near-the-money IV level since that observation, so the
+IV at or before $t+h$ plus the change in a volatility level since that observation, so the
 markout uses only information available at $t+h$.
+
+\paragraph{A chain-linked volatility level.} A naive level, the median IV of whatever traded in each
+minute, is dominated by composition noise: different strikes and expiries sit at different points of
+the smile and term structure. On real Deribit data it moved 3.7 vol points a minute. We instead link like
+with like: for every instrument, the change in its mark IV since its own previous trade (at most 120\,s
+earlier); the level's change in a minute is the median of these same-instrument changes, and the level
+is their cumulative sum. This brings the noise down to 0.07 vol points a minute.
 
 \begin{definition}[Toxic trade]
 A trade is \emph{toxic at horizon $h$} if its hedged impact exceeds the median spread paid by all
@@ -120,7 +127,10 @@ trade's information content rather than about how much this particular taker pai
 %=====================================================================
 \section{Hawkes processes for order flow}
 \subsection{Definition and branching structure}
-Let $N=(N^1,\dots,N^d)$ count taker buys and sells ($d=2$). Its intensity is
+Let $N=(N^1,\dots,N^d)$ count taker buys and sells ($d=2$). Trades sharing a millisecond and a direction
+(a sweep through several price levels, or the legs of a package) are merged into one \emph{parent
+order}: on real data 32\% of trades share a timestamp, and counting them separately makes the fitted
+memory collapse to zero. Its intensity is
 \begin{equation}
 \lambda_i(t)=\mu_i+\sum_{j=1}^d \alpha_{ij}\!\!\sum_{t^j_k<t}\!\!\beta e^{-\beta(t-t^j_k)} .
 \end{equation}
@@ -287,7 +297,9 @@ only when a request for quote arrives. A test checks that truncating the future 
 pre-trade feature.
 
 \subsection{Protocol}
-Time-ordered split (first 60\% train, last 40\% test); the Hawkes process, the intensity curve, the
+Negotiated block trades and the legs of multi-leg packages never hit a market maker's screen quotes, so
+they are excluded from the toxicity models, the intensity calibration and the fills (their information
+still enters the features). Time-ordered split (first 60\% train, last 40\% test); the Hawkes process, the intensity curve, the
 toxicity models and all quoting parameters are fitted on the training period only. Strategies are
 replayed on test-period trades: fill if the quote on the arriving side is at least as good as the
 taker's price, trade at the quote, mark each fill with its hedged markout, then mark the vega inventory to
@@ -301,6 +313,8 @@ vol level minutes ahead). Because their identity is known, we can measure whethe
 %=====================================================================
 \section{Limitations}
 \begin{itemize}
+\item The exchange mark is used as fair value; on Deribit 38\% of screen trades print on the other side
+of it, so order-book mid prices would be a better reference.
 \item No queue position or competition: a filled trade could in reality have gone to a faster market maker.
 \item The vega approximation assumes parallel IV moves; skew and term-structure moves are not hedged.
 \item Inventory is not carried for theta and gamma beyond the markout horizon.

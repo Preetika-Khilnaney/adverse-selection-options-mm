@@ -64,6 +64,9 @@ def main():
         "instruments": int(df["instrument_name"].nunique()),
         "start": str(pd.to_datetime(df["timestamp"].min(), unit="ms", utc=True)),
         "end": str(pd.to_datetime(df["timestamp"].max(), unit="ms", utc=True)),
+        "screen_trades": int(df["screen"].sum()),
+        "block_trades": int(df["is_block"].sum()),
+        "multi_leg_trades": int(df["multi_leg"].sum()),
         "median_paid_volpts": float(df["paid_volpts"].median()),
         "mean_mm_pnl_volpts": {str(x): float(df[f"mm_pnl_{x}"].mean()) for x in HORIZONS},
         "toxic_rate": {str(x): float(df[f"toxic_{x}"].mean()) for x in HORIZONS},
@@ -77,10 +80,8 @@ def main():
     print("2/6 Fitting the bivariate Hawkes process on the training period ...")
     train_raw = df[df["t"] <= cut]
     hp = toxicity.fit_hawkes(train_raw)
-    marks = np.where(train_raw["s"].to_numpy() > 0, 0, 1)
-    tt = train_raw["t"].to_numpy()
-    tt = tt + 1e-3 * pd.Series(tt).groupby(tt).cumcount().to_numpy()
-    resid = hawkes.time_rescaling_residuals(tt - tt[0], marks, hp)
+    pt, pm, _ = toxicity.parent_events(train_raw)
+    resid = hawkes.time_rescaling_residuals(pt - pt[0], pm, hp)
     summary["hawkes"] = {
         "mu_per_s": hp.mu.tolist(), "alpha": hp.alpha.tolist(), "beta_per_s": hp.beta,
         "memory_seconds": 1 / hp.beta, "spectral_radius": hp.branching_spectral_radius,
@@ -91,7 +92,11 @@ def main():
     # 3. Toxicity models --------------------------------------------------------
     print("3/6 Training toxicity models (pre-trade and RFQ feature sets) ...")
     F = toxicity.build_features(df, hp)
-    train, test = F[F["t"] <= cut], F[F["t"] > cut].reset_index(drop=True)
+    # Models, intensity and backtest use screen trades only: negotiated blocks and
+    # multi-leg package legs never hit a market maker's screen quotes. (Features
+    # still see all trades, since every trade is public information.)
+    S = F[F["screen"]]
+    train, test = S[S["t"] <= cut], S[S["t"] > cut].reset_index(drop=True)
     models = {"pre_trade": toxicity.train(train, toxicity.PRE_TRADE, h, seed=args.seed),
               "rfq": toxicity.train(train, toxicity.RFQ, h, seed=args.seed)}
     summary["toxicity"] = {k: toxicity.evaluate(m, test, h) for k, m in models.items()}
@@ -209,7 +214,9 @@ def figures(test, models, runs, frontier, resid, out, h):
 def write_markdown(s, out):
     lines = [f"# Results ({s['data']['start']} to {s['data']['end']})", ""]
     d = s["data"]
-    lines += [f"- Trades analysed: {d['trades']:,} across {d['instruments']} instruments",
+    lines += [f"- Trades analysed: {d['trades']:,} across {d['instruments']} instruments "
+              f"({d['screen_trades']:,} screen trades; {d['block_trades']:,} block and {d['multi_leg_trades']:,} "
+              f"multi-leg trades excluded from fills)",
               f"- Median spread paid by takers: {d['median_paid_volpts']:.3f} vol points",
               f"- Share of toxic trades (hedged impact > median spread): "
               + ", ".join(f"{k}s: {v:.1%}" for k, v in d["toxic_rate"].items()), ""]

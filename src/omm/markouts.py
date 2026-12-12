@@ -65,6 +65,13 @@ def prepare(trades: pd.DataFrame) -> pd.DataFrame:
     df["paid_usd"] = df["s"] * (df["trade_usd"] - df["mark_usd"])
     df["paid_volpts"] = df["paid_usd"] / df["vega_pt"]
     df["moneyness"] = np.log(df["strike"] / df["S"])
+
+    # Trades that never hit a screen quote: negotiated blocks, and legs of
+    # multi-leg packages (several instruments filled in the same millisecond).
+    df["is_block"] = df["block_trade_id"].notna()
+    n_inst = df.groupby("timestamp")["instrument_name"].transform("nunique")
+    df["multi_leg"] = n_inst > 1
+    df["screen"] = ~(df["is_block"] | df["multi_leg"])
     return df.reset_index(drop=True)
 
 
@@ -123,15 +130,28 @@ def add_markouts(df: pd.DataFrame, horizons=(5, 60, 300), hedge_latency: float =
     return df
 
 
-def vol_level(df: pd.DataFrame, bucket_seconds: int = 60) -> pd.Series:
-    """A smooth implied-volatility level (vol points) from near-the-money trades.
+def vol_level(df: pd.DataFrame, bucket_seconds: int = 60, max_gap: float = 120.0) -> pd.Series:
+    """A chain-linked implied-volatility level, in vol points.
 
-    Used to mark the market maker's aggregate vega inventory between fills.
+    A naive level (the median IV of whatever traded in each minute) is dominated
+    by *composition* noise: different strikes and expiries trade each minute and
+    sit at different points of the smile and term structure. Instead we link
+    like with like: for every instrument, the change in its mark IV since its own
+    previous trade (if that was at most ``max_gap`` seconds earlier). The level's
+    change in a minute is the median of those same-instrument changes, and the
+    level is their cumulative sum, anchored at the median near-the-money IV.
+
+    Used to carry an instrument's IV forward between its trades and to mark the
+    market maker's aggregate vega inventory.
     """
-    near = df[(df["moneyness"].abs() < 0.05) & (df["T"] > 1 / 365) & (df["T"] < 60 / 365)]
-    if near.empty:
-        near = df
-    b = (near["t"] // bucket_seconds).astype(int)
-    lvl = (100 * near["mark_iv"]).groupby(b).median()
+    d = df.sort_values(["instrument_name", "t"], kind="stable")
+    g = d.groupby("instrument_name", sort=False)
+    div = 100 * (d["mark_iv"] - g["mark_iv"].shift(1))
+    dt = d["t"] - g["t"].shift(1)
+    ok = div.notna() & (dt <= max_gap)
+    b = (d.loc[ok, "t"] // bucket_seconds).astype(int)
+    step = div[ok].groupby(b).median()
     full = pd.RangeIndex(0, int(df["t"].max() // bucket_seconds) + 1)
-    return lvl.reindex(full).ffill().bfill()
+    near = df[(df["moneyness"].abs() < 0.05)]
+    anchor = float(100 * (near if len(near) else df)["mark_iv"].median())
+    return anchor + step.reindex(full, fill_value=0.0).cumsum()

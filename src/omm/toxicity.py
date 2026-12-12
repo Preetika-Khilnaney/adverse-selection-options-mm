@@ -38,13 +38,28 @@ def _window_sum(t, x, window):
     return c[hi] - c[lo]
 
 
-def fit_hawkes(df: pd.DataFrame) -> hawkes.HawkesParams:
-    """Bivariate Hawkes on taker buys (0) and sells (1) for the whole underlying."""
-    marks = np.where(df["s"].to_numpy() > 0, 0, 1)
+def parent_events(df: pd.DataFrame):
+    """Collapse trades into parent orders for the Hawkes process.
+
+    Trades with the same timestamp and the same taker direction are one order
+    (a sweep through several price levels, or the legs of a package), so they
+    count as a single event. Returns (times, marks, parent_index_of_each_trade).
+    Opposite-direction parents that share a millisecond are ordered by 1 ms.
+    """
     t = df["t"].to_numpy()
-    # Simultaneous trades (a sweep across levels) share a timestamp; spread them by 1 ms.
-    t = t + 1e-3 * pd.Series(t).groupby(t).cumcount().to_numpy()
-    return hawkes.fit(t, marks, d=2)
+    mark = np.where(df["s"].to_numpy() > 0, 0, 1)
+    key = pd.DataFrame({"t": t, "m": mark})
+    pid = key.groupby(["t", "m"], sort=True).ngroup().to_numpy()
+    parents = key.groupby(pid).first()
+    pt = parents["t"].to_numpy()
+    pt = pt + 1e-3 * pd.Series(pt).groupby(pt).cumcount().to_numpy()
+    return pt, parents["m"].to_numpy(), pid
+
+
+def fit_hawkes(df: pd.DataFrame) -> hawkes.HawkesParams:
+    """Bivariate Hawkes on parent taker buys (0) and sells (1) for the whole underlying."""
+    pt, pm, _ = parent_events(df)
+    return hawkes.fit(pt, pm, d=2, beta_bounds=(1e-4, 50.0))
 
 
 def build_features(df: pd.DataFrame, hp: hawkes.HawkesParams) -> pd.DataFrame:
@@ -52,8 +67,8 @@ def build_features(df: pd.DataFrame, hp: hawkes.HawkesParams) -> pd.DataFrame:
     t = df["t"].to_numpy()
     s = df["s"].to_numpy()
     marks = np.where(s > 0, 0, 1)
-    t_h = t + 1e-3 * pd.Series(t).groupby(t).cumcount().to_numpy()
-    lam = hawkes.intensity_before_events(t_h - t_h[0], marks, hp)
+    pt, pm, pid = parent_events(df)
+    lam = hawkes.intensity_before_events(pt - pt[0], pm, hp)[pid]  # before each trade's parent order
     df["lam_same"] = lam[np.arange(len(df)), marks]
     df["lam_opp"] = lam[np.arange(len(df)), 1 - marks]
     df["lam_ratio"] = np.log(df["lam_same"] / df["lam_opp"])
@@ -75,7 +90,7 @@ def build_features(df: pd.DataFrame, hp: hawkes.HawkesParams) -> pd.DataFrame:
     df["log_dt_inst"] = np.log1p((df["t"] - prev_inst).fillna(3600).clip(upper=3600))
     df["log_dt_any"] = np.log1p(df["t"].diff().fillna(60).clip(upper=600))
     df["log_size"] = np.log(df["amount"])
-    df["is_block"] = df["block_trade_id"].notna().astype(float)
+    df["is_block"] = df["block_trade_id"].notna().astype(float)  # RFQ attribute only
     return df
 
 
