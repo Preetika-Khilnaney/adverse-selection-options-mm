@@ -1,0 +1,421 @@
+{
+  "config": {
+    "data": null,
+    "synthetic": true,
+    "out": "results/synthetic",
+    "horizon": 60,
+    "hedge_latency": 5.0,
+    "train_frac": 0.6,
+    "q_max": 20.0,
+    "clip": 5.0,
+    "seed": 7
+  },
+  "data": {
+    "trades": 42059,
+    "instruments": 54,
+    "start": "2026-11-02 08:00:05.397000+00:00",
+    "end": "2026-11-06 07:59:58.427000+00:00",
+    "median_paid_volpts": 0.3459097341173968,
+    "mean_mm_pnl_volpts": {
+      "5": 0.5080258745759705,
+      "60": 0.4986066130641837,
+      "300": 0.48539040539432793
+    },
+    "toxic_rate": {
+      "5": 0.05093087952065055,
+      "60": 0.21056011416339637,
+      "300": 0.3554466282777328
+    },
+    "by_informed_type": {
+      "directional": {
+        "paid_volpts": 0.2563,
+        "hedged_impact_60": 0.2416,
+        "mm_pnl_60": 0.0147
+      },
+      "none": {
+        "paid_volpts": 0.5554,
+        "hedged_impact_60": 0.0031,
+        "mm_pnl_60": 0.5522
+      },
+      "vol": {
+        "paid_volpts": 0.1385,
+        "hedged_impact_60": 0.1579,
+        "mm_pnl_60": -0.0195
+      }
+    }
+  },
+  "hawkes": {
+    "mu_per_s": [
+      0.03804426564604304,
+      0.038799249746775705
+    ],
+    "alpha": [
+      [
+        0.30280022119927114,
+        0.08443216671361564
+      ],
+      [
+        0.07822858957338537,
+        0.2968029812246003
+      ]
+    ],
+    "beta_per_s": 0.1671461347352447,
+    "memory_seconds": 5.9827886632495275,
+    "spectral_radius": 0.38112811004183406,
+    "residual_mean": [
+      1.0000696834615166,
+      1.0000846846305613
+    ],
+    "ks_stat_vs_exp1": [
+      0.0048233077177302075,
+      0.004073562090483707
+    ]
+  },
+  "toxicity": {
+    "pre_trade": {
+      "n_test": 16810,
+      "base_rate_toxic": 0.21005353955978584,
+      "auc_toxic": 0.5582083545247222,
+      "corr_pred_vs_realised_impact": 0.026556405862847098,
+      "auc_informed_ground_truth": 0.6183088959640509,
+      "mm_pnl_by_decile": [
+        0.546,
+        0.528,
+        0.511,
+        0.522,
+        0.54,
+        0.539,
+        0.471,
+        0.48,
+        0.468,
+        0.392
+      ]
+    },
+    "rfq": {
+      "n_test": 16810,
+      "base_rate_toxic": 0.21005353955978584,
+      "auc_toxic": 0.5562154095696975,
+      "corr_pred_vs_realised_impact": 0.04678010006635115,
+      "auc_informed_ground_truth": 0.7026756338834121,
+      "mm_pnl_by_decile": [
+        0.555,
+        0.538,
+        0.534,
+        0.506,
+        0.519,
+        0.536,
+        0.514,
+        0.472,
+        0.461,
+        0.363
+      ]
+    }
+  },
+  "quoting": {
+    "A_per_s": 0.12415859611191465,
+    "k_per_volpt": 1.9233663583473368,
+    "sigma_iv_volpts_per_sqrt_s": 0.05413676047969539,
+    "lot_vega_usd_per_volpt": 31.24329411841232,
+    "gamma_per_usd": 0.004986206785311367,
+    "half_spread_volpts": 0.4999379739919089,
+    "skew_per_lot_volpts": 0.05199175257038137
+  },
+  "backtest": {
+    "fixed spread": {
+      "trades_seen": 16810,
+      "fills": 5584,
+      "fill_rate": 0.3321832242712671,
+      "adverse_fill_rate": 0.2129297994269341,
+      "pnl_fills_usd": 89834.19046603213,
+      "pnl_inventory_usd": -10288.708337070373,
+      "pnl_total_usd": 79545.48212896175,
+      "pnl_per_fill_usd": 14.245251097593437,
+      "hourly_sharpe": 1.6199068541562909,
+      "max_abs_inventory_lots": 35.12731699819381,
+      "fill_rate_informed": 0.08449848024316109,
+      "fill_rate_uninformed": 0.3590504451038576
+    },
+    "GLFT (inventory-aware)": {
+      "trades_seen": 16810,
+      "fills": 6476,
+      "fill_rate": 0.3852468768590125,
+      "adverse_fill_rate": 0.2862878319950587,
+      "pnl_fills_usd": 81709.67449523602,
+      "pnl_inventory_usd": -4181.315559960834,
+      "pnl_total_usd": 77528.3589352752,
+      "pnl_per_fill_usd": 11.971642825088821,
+      "hourly_sharpe": 2.7116768184125815,
+      "max_abs_inventory_lots": 26.31735752542336,
+      "fill_rate_informed": 0.13677811550151975,
+      "fill_rate_uninformed": 0.412199142762941
+    },
+    "GLFT + toxicity (pre-trade)": {
+      "trades_seen": 16810,
+      "fills": 6261,
+      "fill_rate": 0.37245687091017254,
+      "adverse_fill_rate": 0.27647340680402493,
+      "pnl_fills_usd": 82353.30186231693,
+      "pnl_inventory_usd": -3744.854012200529,
+      "pnl_total_usd": 78608.44785011641,
+      "pnl_per_fill_usd": 12.555254408260089,
+      "hourly_sharpe": 2.705225299442882,
+      "max_abs_inventory_lots": 27.86751433438871,
+      "fill_rate_informed": 0.11550151975683891,
+      "fill_rate_uninformed": 0.40032970656116057
+    },
+    "GLFT + toxicity (RFQ)": {
+      "trades_seen": 16810,
+      "fills": 6275,
+      "fill_rate": 0.3732897085068412,
+      "adverse_fill_rate": 0.27824701195219126,
+      "pnl_fills_usd": 84053.68008611616,
+      "pnl_inventory_usd": -2889.330097937738,
+      "pnl_total_usd": 81164.34998817844,
+      "pnl_per_fill_usd": 12.934557767040388,
+      "hourly_sharpe": 2.781741572649027,
+      "max_abs_inventory_lots": 27.804973102900092,
+      "fill_rate_informed": 0.11550151975683891,
+      "fill_rate_uninformed": 0.4012528849324102
+    },
+    "oracle (unattainable)": {
+      "trades_seen": 16810,
+      "fills": 7155,
+      "fill_rate": 0.425639500297442,
+      "adverse_fill_rate": 0.14157931516422081,
+      "pnl_fills_usd": 118669.062299977,
+      "pnl_inventory_usd": -5213.85241884377,
+      "pnl_total_usd": 113455.20988113321,
+      "pnl_per_fill_usd": 15.856772869480533,
+      "hourly_sharpe": 3.2520233120133364,
+      "max_abs_inventory_lots": 31.396222160449227,
+      "fill_rate_informed": 0.16838905775075988,
+      "fill_rate_uninformed": 0.4535443455324761
+    }
+  },
+  "frontier": [
+    {
+      "model": "pre_trade",
+      "scale": 0.0,
+      "trades_seen": 16810,
+      "fills": 6476,
+      "fill_rate": 0.3852468768590125,
+      "adverse_fill_rate": 0.2862878319950587,
+      "pnl_fills_usd": 81709.67449523602,
+      "pnl_inventory_usd": -4181.315559960834,
+      "pnl_total_usd": 77528.3589352752,
+      "pnl_per_fill_usd": 11.971642825088821,
+      "hourly_sharpe": 2.7116768184125815,
+      "max_abs_inventory_lots": 26.31735752542336,
+      "fill_rate_informed": 0.13677811550151975,
+      "fill_rate_uninformed": 0.412199142762941
+    },
+    {
+      "model": "pre_trade",
+      "scale": 0.5,
+      "trades_seen": 16810,
+      "fills": 6383,
+      "fill_rate": 0.3797144556811422,
+      "adverse_fill_rate": 0.2805890647031177,
+      "pnl_fills_usd": 82450.63240228593,
+      "pnl_inventory_usd": -3988.7865939031626,
+      "pnl_total_usd": 78461.84580838276,
+      "pnl_per_fill_usd": 12.292314868930402,
+      "hourly_sharpe": 2.720975955005306,
+      "max_abs_inventory_lots": 26.585045101308996,
+      "fill_rate_informed": 0.1264437689969605,
+      "fill_rate_uninformed": 0.40718760303330037
+    },
+    {
+      "model": "pre_trade",
+      "scale": 1.0,
+      "trades_seen": 16810,
+      "fills": 6261,
+      "fill_rate": 0.37245687091017254,
+      "adverse_fill_rate": 0.27647340680402493,
+      "pnl_fills_usd": 82353.30186231693,
+      "pnl_inventory_usd": -3744.854012200529,
+      "pnl_total_usd": 78608.44785011641,
+      "pnl_per_fill_usd": 12.555254408260089,
+      "hourly_sharpe": 2.705225299442882,
+      "max_abs_inventory_lots": 27.86751433438871,
+      "fill_rate_informed": 0.11550151975683891,
+      "fill_rate_uninformed": 0.40032970656116057
+    },
+    {
+      "model": "pre_trade",
+      "scale": 1.5,
+      "trades_seen": 16810,
+      "fills": 6184,
+      "fill_rate": 0.36787626412849495,
+      "adverse_fill_rate": 0.2745795601552393,
+      "pnl_fills_usd": 82182.40487007247,
+      "pnl_inventory_usd": -3265.336347514309,
+      "pnl_total_usd": 78917.06852255814,
+      "pnl_per_fill_usd": 12.761492322535275,
+      "hourly_sharpe": 2.6524897340494213,
+      "max_abs_inventory_lots": 28.193588321698932,
+      "fill_rate_informed": 0.11671732522796352,
+      "fill_rate_uninformed": 0.3951203428948236
+    },
+    {
+      "model": "pre_trade",
+      "scale": 2.0,
+      "trades_seen": 16810,
+      "fills": 6157,
+      "fill_rate": 0.3662700773349197,
+      "adverse_fill_rate": 0.2764333279194413,
+      "pnl_fills_usd": 80660.80796852609,
+      "pnl_inventory_usd": -3191.1178343987085,
+      "pnl_total_usd": 77469.69013412739,
+      "pnl_per_fill_usd": 12.582376179003962,
+      "hourly_sharpe": 2.7136856950475416,
+      "max_abs_inventory_lots": 27.077138391493175,
+      "fill_rate_informed": 0.11306990881458967,
+      "fill_rate_uninformed": 0.39373557533794923
+    },
+    {
+      "model": "pre_trade",
+      "scale": 3.0,
+      "trades_seen": 16810,
+      "fills": 6059,
+      "fill_rate": 0.3604402141582391,
+      "adverse_fill_rate": 0.27694338999834955,
+      "pnl_fills_usd": 82040.27269841704,
+      "pnl_inventory_usd": -2486.90550807195,
+      "pnl_total_usd": 79553.36719034507,
+      "pnl_per_fill_usd": 13.129784979426486,
+      "hourly_sharpe": 2.8111425267986454,
+      "max_abs_inventory_lots": 27.671138061649277,
+      "fill_rate_informed": 0.10820668693009118,
+      "fill_rate_uninformed": 0.38780085723705904
+    },
+    {
+      "model": "pre_trade",
+      "scale": 4.0,
+      "trades_seen": 16810,
+      "fills": 6035,
+      "fill_rate": 0.35901249256395,
+      "adverse_fill_rate": 0.28301574150787073,
+      "pnl_fills_usd": 80880.65935572682,
+      "pnl_inventory_usd": -2874.7555875873495,
+      "pnl_total_usd": 78005.90376813947,
+      "pnl_per_fill_usd": 12.925584717173068,
+      "hourly_sharpe": 2.5902902745076224,
+      "max_abs_inventory_lots": 28.29753826783727,
+      "fill_rate_informed": 0.10516717325227963,
+      "fill_rate_uninformed": 0.3865479723046489
+    },
+    {
+      "model": "rfq",
+      "scale": 0.0,
+      "trades_seen": 16810,
+      "fills": 6476,
+      "fill_rate": 0.3852468768590125,
+      "adverse_fill_rate": 0.2862878319950587,
+      "pnl_fills_usd": 81709.67449523602,
+      "pnl_inventory_usd": -4181.315559960834,
+      "pnl_total_usd": 77528.3589352752,
+      "pnl_per_fill_usd": 11.971642825088821,
+      "hourly_sharpe": 2.7116768184125815,
+      "max_abs_inventory_lots": 26.31735752542336,
+      "fill_rate_informed": 0.13677811550151975,
+      "fill_rate_uninformed": 0.412199142762941
+    },
+    {
+      "model": "rfq",
+      "scale": 0.5,
+      "trades_seen": 16810,
+      "fills": 6381,
+      "fill_rate": 0.3795954788816181,
+      "adverse_fill_rate": 0.28114715561824166,
+      "pnl_fills_usd": 83329.42781125217,
+      "pnl_inventory_usd": -4194.988833755641,
+      "pnl_total_usd": 79134.43897749652,
+      "pnl_per_fill_usd": 12.401573260851986,
+      "hourly_sharpe": 2.834385751619302,
+      "max_abs_inventory_lots": 26.408441553032937,
+      "fill_rate_informed": 0.12522796352583587,
+      "fill_rate_uninformed": 0.40718760303330037
+    },
+    {
+      "model": "rfq",
+      "scale": 1.0,
+      "trades_seen": 16810,
+      "fills": 6275,
+      "fill_rate": 0.3732897085068412,
+      "adverse_fill_rate": 0.27824701195219126,
+      "pnl_fills_usd": 84053.68008611616,
+      "pnl_inventory_usd": -2889.330097937738,
+      "pnl_total_usd": 81164.34998817844,
+      "pnl_per_fill_usd": 12.934557767040388,
+      "hourly_sharpe": 2.781741572649027,
+      "max_abs_inventory_lots": 27.804973102900092,
+      "fill_rate_informed": 0.11550151975683891,
+      "fill_rate_uninformed": 0.4012528849324102
+    },
+    {
+      "model": "rfq",
+      "scale": 1.5,
+      "trades_seen": 16810,
+      "fills": 6189,
+      "fill_rate": 0.36817370612730516,
+      "adverse_fill_rate": 0.2748424624333495,
+      "pnl_fills_usd": 84654.00306068163,
+      "pnl_inventory_usd": -2884.121209626812,
+      "pnl_total_usd": 81769.88185105482,
+      "pnl_per_fill_usd": 13.212131499604915,
+      "hourly_sharpe": 2.8744425409711387,
+      "max_abs_inventory_lots": 28.264070828925984,
+      "fill_rate_informed": 0.10638297872340426,
+      "fill_rate_uninformed": 0.3965710517639301
+    },
+    {
+      "model": "rfq",
+      "scale": 2.0,
+      "trades_seen": 16810,
+      "fills": 6135,
+      "fill_rate": 0.36496133254015467,
+      "adverse_fill_rate": 0.2748166259168704,
+      "pnl_fills_usd": 84450.25816469808,
+      "pnl_inventory_usd": -3381.700934859374,
+      "pnl_total_usd": 81068.55722983871,
+      "pnl_per_fill_usd": 13.21410875791992,
+      "hourly_sharpe": 3.10896678725396,
+      "max_abs_inventory_lots": 28.179794041585648,
+      "fill_rate_informed": 0.10030395136778116,
+      "fill_rate_uninformed": 0.3936696340257171
+    },
+    {
+      "model": "rfq",
+      "scale": 3.0,
+      "trades_seen": 16810,
+      "fills": 6027,
+      "fill_rate": 0.35853658536585364,
+      "adverse_fill_rate": 0.2697859631657541,
+      "pnl_fills_usd": 84455.03953475118,
+      "pnl_inventory_usd": -2369.5385372625724,
+      "pnl_total_usd": 82085.50099748859,
+      "pnl_per_fill_usd": 13.619628504643869,
+      "hourly_sharpe": 2.991240175164432,
+      "max_abs_inventory_lots": 27.476437272192985,
+      "fill_rate_informed": 0.08814589665653495,
+      "fill_rate_uninformed": 0.3878667985492911
+    },
+    {
+      "model": "rfq",
+      "scale": 4.0,
+      "trades_seen": 16810,
+      "fills": 5922,
+      "fill_rate": 0.3522903033908388,
+      "adverse_fill_rate": 0.27203647416413373,
+      "pnl_fills_usd": 84527.38358313733,
+      "pnl_inventory_usd": -1759.561418086664,
+      "pnl_total_usd": 82767.82216505069,
+      "pnl_per_fill_usd": 13.976329308519198,
+      "hourly_sharpe": 2.812685084752297,
+      "max_abs_inventory_lots": 26.65141178497704,
+      "fill_rate_informed": 0.08206686930091185,
+      "fill_rate_uninformed": 0.38160237388724033
+    }
+  ]
+}

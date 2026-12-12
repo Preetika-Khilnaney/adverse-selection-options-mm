@@ -1,0 +1,323 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,bm}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\setlist{itemsep=2pt}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\dd}{\mathrm{d}}
+
+\title{Toxicity-Aware Options Market Making:\\
+\large Detecting Informed Order Flow and Pricing It into Quotes}
+\author{Preetika Khilnaney}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+An options market maker earns the spread on uninformed flow and loses on informed flow (adverse fills).
+This note derives the pieces of a quoting system that tries to tell the two apart in real time.
+We (i)~decompose each trade's outcome into spread earned and information revealed using
+delta-hedged markouts; (ii)~model the clustering of taker order flow with a bivariate Hawkes process
+estimated by maximum likelihood; (iii)~derive optimal market-making quotes from the
+Hamilton--Jacobi--Bellman equation, reduce an option book to a single vega inventory, and obtain the
+Gu\'eant--Lehalle--Fernandez-Tapia closed form; and (iv)~prove that, for exponential fill intensities,
+the optimal response to a predicted adverse move is an exact additive shift of the quote.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Question and notation}
+\textbf{Question.} Can an options market maker detect toxic (informed) taker flow from information
+available at quoting time, and does pricing that prediction into its quotes reduce adverse fills
+without giving up most of its profitable uninformed flow?
+
+\medskip
+\noindent For a taker trade at time $t$ we write $s\in\{+1,-1\}$ for its sign ($+1$ if the taker buys),
+$P$ for the trade price, $M_t$ for the exchange mark (fair value), $S_t$ for the index and $\sigma_t$ for
+the option's mark implied volatility. Option Greeks are $\Delta,\Gamma,\nu$ (vega). We measure option
+prices per unit of vega, in \emph{volatility points}: a price difference $x$ in USD is $x/\nu_{\text{pt}}$
+vol points, where $\nu_{\text{pt}}=\nu/100$ is the value change for a one-point move in implied volatility.
+
+%=====================================================================
+\section{Black--Scholes, Greeks and the vega approximation}
+\subsection{The pricing equation}
+Let the index follow $\dd S_t = \mu S_t\,\dd t + \sigma S_t\,\dd W_t$ and let $V(t,S)$ be an option value.
+Itô's lemma gives
+\begin{equation}
+\dd V = \Big(\partial_t V + \mu S\,\partial_S V + \tfrac12\sigma^2S^2\partial_{SS}V\Big)\dd t
+      + \sigma S\,\partial_S V\,\dd W_t .
+\end{equation}
+The portfolio $\Pi = V - \Delta S$ with $\Delta=\partial_S V$ has no $\dd W$ term. With zero rates
+(Deribit options are quoted against an index/forward), absence of arbitrage forces $\dd\Pi = 0$, so
+\begin{equation}
+\partial_t V + \tfrac12\sigma^2 S^2\,\partial_{SS}V = 0,\qquad V(T,S)=(S-K)^+ \text{ or } (K-S)^+ .
+\end{equation}
+Its solution is the Black (1976) formula
+\begin{equation}
+C = S\,\Phi(d_1)-K\,\Phi(d_2),\quad d_{1,2}=\frac{\ln(S/K)\pm\frac12\sigma^2 T}{\sigma\sqrt T},\qquad P = C - S + K,
+\end{equation}
+with $\Delta_C=\Phi(d_1)$, $\Gamma=\varphi(d_1)/(S\sigma\sqrt T)$ and $\nu = S\varphi(d_1)\sqrt T$.
+The same price is $\E^{\mathbb Q}[(S_T-K)^+]$ under the measure $\mathbb Q$ (Girsanov) in which $S$ is a
+martingale; both routes are implemented and tested in \texttt{src/omm/bs.py} and \texttt{tests/test\_bs.py}.
+
+\subsection{What moves an option's value after a trade}
+A second-order expansion over a short horizon $h$ gives
+\begin{equation}
+V_{t+h}-V_t \approx \Delta\,\delta S + \tfrac12\Gamma\,(\delta S)^2 + \nu\,\delta\sigma + \Theta\,h .
+\label{eq:taylor}
+\end{equation}
+A market maker hedges the first term with the underlying. What remains is volatility risk
+($\nu\,\delta\sigma$), gamma, and the delta risk incurred \emph{before} the hedge is on.
+
+\subsection{The vega approximation}
+For a book of options on one underlying with positions $q_i$, if implied volatilities move roughly in
+parallel ($\delta\sigma_i\approx\delta\sigma$), the delta-hedged book changes by
+$\sum_i q_i\nu_i\,\delta\sigma = \mathcal V\,\delta\sigma$, where $\mathcal V=\sum_i q_i\nu_i$ is the
+aggregate vega. The high-dimensional inventory $(q_1,\dots,q_N)$ collapses to the scalar $\mathcal V$
+(Baldacci, Bergault \& Gu\'eant, 2021). We therefore quote in vol points and measure inventory in
+\emph{vega lots} of size $L$ (USD per vol point): $q=\mathcal V/L$.
+
+%=====================================================================
+\section{Markouts: spread earned versus information revealed}
+\begin{definition}[Markout decomposition]
+For a trade with sign $s$, price $P$ and mark $M_t$, and a horizon $h$:
+\begin{align}
+\text{paid} &= s\,(P-M_t) && \text{(spread the taker paid)}\\
+\text{impact}_h &= s\,(V_{t+h}-M_t) && \text{(how far value moved the taker's way)}\\
+\text{MM P\&L}_h &= \text{paid}-\text{impact}_h .
+\end{align}
+\end{definition}
+This is the realised-spread / price-impact split of the effective spread. Because the market maker
+delta-hedges after a latency $L_h$ (seconds), the relevant impact is
+\begin{equation}
+\text{hedged impact}_h = \text{impact}_h - s\,\Delta\,(S_{t+h}-S_{t+L_h}),
+\end{equation}
+which keeps the delta risk over $[t,t+L_h]$ and all volatility and gamma risk. $V_{t+h}$ is a full
+repricing at $(S_{t+h},\,T-h,\,\sigma_{t+h})$ where $\sigma_{t+h}$ is the instrument's last observed mark
+IV at or before $t+h$ plus the change in a near-the-money IV level since that observation, so the
+markout uses only information available at $t+h$.
+
+\begin{definition}[Toxic trade]
+A trade is \emph{toxic at horizon $h$} if its hedged impact exceeds the median spread paid by all
+takers. Comparing with the typical spread rather than the trade's own keeps the label about the
+trade's information content rather than about how much this particular taker paid.
+\end{definition}
+
+%=====================================================================
+\section{Hawkes processes for order flow}
+\subsection{Definition and branching structure}
+Let $N=(N^1,\dots,N^d)$ count taker buys and sells ($d=2$). Its intensity is
+\begin{equation}
+\lambda_i(t)=\mu_i+\sum_{j=1}^d \alpha_{ij}\!\!\sum_{t^j_k<t}\!\!\beta e^{-\beta(t-t^j_k)} .
+\end{equation}
+Each kernel integrates to $\alpha_{ij}$, so $\alpha_{ij}$ is the expected number of type-$i$ events
+directly triggered by one type-$j$ event (cluster or branching representation): immigrants arrive at
+rates $\mu$ and each event begets offspring.
+
+\begin{proposition}[Stationarity and mean intensity]
+If the spectral radius $\rho(\alpha)<1$ the process is stationary with mean intensity
+$\bar\lambda=(I-\alpha)^{-1}\mu$.
+\end{proposition}
+\begin{proof}
+Taking expectations in stationarity, $\bar\lambda_i=\mu_i+\sum_j\alpha_{ij}\bar\lambda_j\int_0^\infty
+\beta e^{-\beta u}\dd u=\mu_i+(\alpha\bar\lambda)_i$. The Neumann series
+$(I-\alpha)^{-1}=\sum_{n\ge0}\alpha^n$ converges iff $\rho(\alpha)<1$; the $n$-th term counts the
+$n$-th generation of offspring, so the total expected cluster size is finite exactly in that case.
+\end{proof}
+
+\subsection{Likelihood}
+For events $(t_n,m_n)_{n=1}^N$ on $[0,T]$ the point-process log-likelihood is
+\begin{equation}
+\ell(\mu,\alpha,\beta)=\sum_{n=1}^N\log\lambda_{m_n}(t_n^-) - \sum_{i=1}^d\int_0^T\lambda_i(u)\,\dd u,
+\end{equation}
+with compensator $\int_0^T\lambda_i = \mu_iT+\sum_j\alpha_{ij}\sum_k\big(1-e^{-\beta(T-t^j_k)}\big)$.
+
+\begin{lemma}[$O(N)$ recursion]
+Let $R_{n,j}=\sum_{k<n,\,m_k=j}e^{-\beta(t_n-t_k)}$. Then
+$R_{n,j}=e^{-\beta(t_n-t_{n-1})}\big(R_{n-1,j}+\mathbf 1\{m_{n-1}=j\}\big)$ and
+$\lambda_i(t_n^-)=\mu_i+\beta\sum_j\alpha_{ij}R_{n,j}$.
+\end{lemma}
+
+\begin{proposition}[Concavity]
+For fixed $\beta$, $\ell$ is concave in $(\mu,\alpha)$.
+\end{proposition}
+\begin{proof}
+Each $\lambda_{m_n}(t_n^-)$ is affine in $(\mu,\alpha)$ and $\log$ is concave and increasing, so each
+log term is concave; the compensator is linear. A sum of concave functions is concave.
+\end{proof}
+We therefore \emph{profile} the likelihood: an outer one-dimensional search over $\log\beta$ and an
+inner concave maximisation with the analytic gradient
+\begin{equation}
+\frac{\partial\ell}{\partial\mu_i}=\sum_{n:m_n=i}\frac1{\lambda_i(t_n^-)}-T,\qquad
+\frac{\partial\ell}{\partial\alpha_{ij}}=\sum_{n:m_n=i}\frac{\beta R_{n,j}}{\lambda_i(t_n^-)}-G_j,
+\end{equation}
+with $G_j=\sum_{k:m_k=j}(1-e^{-\beta(T-t_k)})$. The inner problem is solved in log-parameters
+(a monotone reparametrisation, so the maximiser is unchanged).
+
+\subsection{Goodness of fit: the time-rescaling theorem}
+If $\lambda$ is the true intensity, the transformed times $\Lambda_i(t^i_k)=\int_0^{t^i_k}\lambda_i$
+form a unit-rate Poisson process, so the increments $\Lambda_i(t^i_{k+1})-\Lambda_i(t^i_k)$ are i.i.d.\
+$\mathrm{Exp}(1)$. Using $\sum_{k<n}(1-e^{-\beta(t_n-t_k)})=N_j(t_n^-)-R_{n,j}$,
+\begin{equation}
+\Lambda_i(t_n)=\mu_it_n+\sum_j\alpha_{ij}\big(N_j(t_n^-)-R_{n,j}\big).
+\end{equation}
+We test the increments against $\mathrm{Exp}(1)$ with a QQ plot and a Kolmogorov--Smirnov statistic.
+
+%=====================================================================
+\section{Optimal quotes from stochastic control}
+\subsection{The market maker's problem}
+Following Avellaneda \& Stoikov (2008), the reference price is $S_t=S_0+\sigma W_t$ (here: the vol
+level, in vol points). The market maker posts a bid $S-\delta^b$ and an ask $S+\delta^a$; fills arrive
+as Poisson processes with intensities $\Lambda(\delta)=Ae^{-k\delta}$. Cash $X$ and inventory $q$ evolve as
+\begin{equation}
+\dd X_t=(S_t+\delta^a_t)\,\dd N^a_t-(S_t-\delta^b_t)\,\dd N^b_t,\qquad \dd q_t=\dd N^b_t-\dd N^a_t ,
+\end{equation}
+and the market maker maximises $\E[-\exp(-\gamma(X_T+q_TS_T))]$ (CARA utility, risk aversion $\gamma$).
+
+\subsection{The HJB equation and its reduction}
+The value function $u(t,x,q,s)$ solves
+\begin{multline}
+0=\partial_tu+\tfrac12\sigma^2\partial_{ss}u
++\sup_{\delta^b}\Lambda(\delta^b)\big[u(t,x-s+\delta^b,q+1,s)-u\big]\\
++\sup_{\delta^a}\Lambda(\delta^a)\big[u(t,x+s+\delta^a,q-1,s)-u\big],
+\end{multline}
+with $u(T,x,q,s)=-e^{-\gamma(x+qs)}$. The ansatz $u=-\exp(-\gamma(x+qs+\theta_q(t)))$ gives
+$u(t,x-s+\delta^b,q+1,s)=u\,e^{-\gamma(\delta^b+\theta_{q+1}-\theta_q)}$. Dividing by $-\gamma u>0$:
+\begin{equation}
+0=\theta_q'-\tfrac12\gamma\sigma^2q^2+H(p^b_q)+H(p^a_q),\quad
+p^b_q=\theta_q-\theta_{q+1},\ p^a_q=\theta_q-\theta_{q-1},
+\label{eq:ode}
+\end{equation}
+\begin{equation}
+H(p)=\sup_\delta\frac{\Lambda(\delta)}{\gamma}\big(1-e^{-\gamma(\delta-p)}\big).
+\end{equation}
+
+\begin{proposition}[Optimal distance]
+For $\Lambda(\delta)=Ae^{-k\delta}$ the supremum is attained at
+$\delta^\star(p)=p+\frac1\gamma\ln\!\big(1+\frac\gamma k\big)$ and
+$H(p)=C e^{-kp}$ with $C=\frac{A}{k+\gamma}\big(1+\frac\gamma k\big)^{-k/\gamma}$.
+\end{proposition}
+\begin{proof}
+With $f(\delta)=e^{-k\delta}(1-e^{-\gamma(\delta-p)})$, $f'(\delta)=0$ gives
+$\gamma e^{-\gamma(\delta-p)}=k(1-e^{-\gamma(\delta-p)})$, i.e.\ $e^{-\gamma(\delta-p)}=\frac{k}{k+\gamma}$.
+Substituting back, $1-e^{-\gamma(\delta^\star-p)}=\frac{\gamma}{k+\gamma}$ and
+$e^{-k\delta^\star}=e^{-kp}(1+\gamma/k)^{-k/\gamma}$. As $\gamma\to0$, $\delta^\star\to p+1/k$,
+the risk-neutral monopolist's half-spread.
+\end{proof}
+
+\subsection{Closed-form approximation (GLFT)}
+Expand $H(p)\approx C-kCp+\tfrac12k^2Cp^2$ and look for an ergodic solution
+$\theta_q(t)=c\,(T-t)-\tfrac12\eta q^2$. Then
+$p^b_q=\tfrac12\eta\big((q+1)^2-q^2\big)=\eta\frac{2q+1}{2}$ and $p^a_q=-\eta\frac{2q-1}{2}$.
+Substituting into \eqref{eq:ode} and matching the $q^2$ terms gives $k^2C\eta^2=\tfrac12\gamma\sigma^2$, so
+\begin{equation}
+\eta=\sqrt{\frac{\sigma^2\gamma}{2k^2C}}=\sqrt{\frac{\sigma^2\gamma}{2kA}\Big(1+\frac\gamma k\Big)^{1+k/\gamma}}=:\omega,
+\end{equation}
+and the quotes
+\begin{equation}
+\boxed{\;\delta^b(q)\approx\frac1\gamma\ln\!\Big(1+\frac\gamma k\Big)+\frac{2q+1}2\,\omega,\qquad
+\delta^a(q)\approx\frac1\gamma\ln\!\Big(1+\frac\gamma k\Big)-\frac{2q-1}2\,\omega\;}
+\end{equation}
+(Gu\'eant, Lehalle \& Fernandez-Tapia, 2013). A long inventory pushes the bid away and pulls the ask in,
+so the market maker leans towards flat. With an inventory limit $|q|\le Q$, the side that would breach it
+is withdrawn. In the code we pick $\gamma$ so that at the limit the skew $Q\omega/2$ equals the half-spread
+(\texttt{gamma\_for\_skew}).
+
+\subsection{From one asset to an option book}
+Per vega lot of size $L$ (USD per vol point), the reference price is the vol level, its volatility is
+$\sigma_{\text{lot}}=L\,\sigma_{\text{iv}}$ (USD per $\sqrt{\text{s}}$), and a distance of $\delta$ vol
+points is $L\delta$ USD, so $k_{\text{lot}}=k/L$. Applying the boxed formula per lot and dividing by $L$
+returns quotes in vol points; for an option with vega $\nu_{\text{pt}}$ the price distance is
+$\delta\cdot\nu_{\text{pt}}$.
+
+%=====================================================================
+\section{Adverse selection}
+\subsection{Why informed flow widens spreads}
+In Glosten \& Milgrom (1985), a fraction $\pi$ of takers know the asset's value; a competitive market
+maker sets the ask to $\E[V\mid\text{buy}]$, so the spread grows with $\pi$. More generally, if a fill on a
+side is followed by an adverse move $J$ of the reference value, the market maker's fill P\&L is $\delta-J$.
+
+\begin{proposition}[Exact quote shift]
+Suppose that a fill on one side yields $\delta-J$ with $J$ independent of the fill decision, and let
+$a_\gamma=\frac1\gamma\ln\E[e^{\gamma J}]$ be its certainty equivalent. For $\Lambda(\delta)=Ae^{-k\delta}$,
+\begin{equation}
+\argmax_\delta\ \Lambda(\delta)\big(1-e^{-\gamma(\delta-p)}\E[e^{\gamma J}]\big)=\delta^\star(p)+a_\gamma .
+\end{equation}
+\end{proposition}
+\begin{proof}
+The objective equals $\Lambda(\delta)(1-e^{-\gamma(\delta-p-a_\gamma)})$. Writing $\delta=\delta'+a_\gamma$,
+$\Lambda(\delta'+a_\gamma)=e^{-ka_\gamma}\Lambda(\delta')$; the positive constant does not move the maximiser,
+so $\delta'=\delta^\star(p)$.
+\end{proof}
+\begin{remark}
+$a_\gamma=\E J+\tfrac12\gamma\operatorname{Var}J+O(\gamma^2)$. The implementation uses the first-order term
+$a=\E[J\mid x]$, predicted from features $x$; a prediction of benign flow ($a<0$) tightens the quote.
+In Glosten--Milgrom terms, $a(x)=\pi(x)\mu_I+(1-\pi(x))\mu_U$ with $\pi(x)$ the probability that the
+taker is informed: the model estimates this expectation directly.
+\end{remark}
+
+%=====================================================================
+\section{Estimation and experimental design}
+\subsection{Fill intensity}
+A quote at distance $\delta$ would have filled every taker who paid at least $\delta$ over the mark, so the
+fill-intensity curve is the survival function of \emph{paid} times the arrival rate:
+$\Lambda(\delta)=A\,\mathbb P(\text{paid}\ge\delta)$. For an exponential tail the maximum-likelihood
+estimate is $\hat k=1/\overline{\text{paid}}$ over trades with paid $>0$, and $\hat A$ is their rate.
+
+\subsection{Toxicity features}
+All pre-trade features use strictly earlier trades: Hawkes intensities $\lambda_{\text{same}},
+\lambda_{\text{opp}}$ just before arrival, signed order-flow and delta-flow imbalances over 30\,s and 300\,s,
+index momentum aligned with the trade's delta, moneyness, $|\Delta|$, $\log T$, option type and time since
+the last trade. A second, \emph{RFQ} feature set adds size and the block flag, which a market maker sees
+only when a request for quote arrives. A test checks that truncating the future does not change any
+pre-trade feature.
+
+\subsection{Protocol}
+Time-ordered split (first 60\% train, last 40\% test); the Hawkes process, the intensity curve, the
+toxicity models and all quoting parameters are fitted on the training period only. Strategies are
+replayed on test-period trades: fill if the quote on the arriving side is at least as good as the
+taker's price, trade at the quote, mark each fill with its hedged markout, then mark the vega inventory to
+the IV level minute by minute.
+
+\subsection{Validation on a simulated market}
+Before trusting results on real data we run the pipeline on a simulated market with planted informed
+traders (directional traders who see the index seconds ahead, volatility-informed traders who see the
+vol level minutes ahead). Because their identity is known, we can measure whether the method finds them.
+
+%=====================================================================
+\section{Limitations}
+\begin{itemize}
+\item No queue position or competition: a filled trade could in reality have gone to a faster market maker.
+\item The vega approximation assumes parallel IV moves; skew and term-structure moves are not hedged.
+\item Inventory is not carried for theta and gamma beyond the markout horizon.
+\item Crypto options are a testbed; parameters (and possibly conclusions) differ for rates or commodities.
+\end{itemize}
+
+\section*{References}
+\begin{enumerate}[label={[\arabic*]},leftmargin=*]
+\item M.~Avellaneda and S.~Stoikov. High-frequency trading in a limit order book. \emph{Quantitative Finance}, 2008.
+\item O.~Gu\'eant, C.-A.~Lehalle and J.~Fernandez-Tapia. Dealing with the inventory risk: a solution to the market making problem. \emph{Mathematics and Financial Economics}, 2013.
+\item O.~Gu\'eant. Optimal market making. \emph{Applied Mathematical Finance}, 2017.
+\item B.~Baldacci, P.~Bergault and O.~Gu\'eant. Algorithmic market making for options. \emph{Quantitative Finance}, 2021.
+\item A.~Barzykin, P.~Bergault, O.~Gu\'eant and M.~Lemmel. Optimal quoting under adverse selection and price reading. arXiv:2508.20225, 2025.
+\item L.~Glosten and P.~Milgrom. Bid, ask and transaction prices in a specialist market with heterogeneously informed traders. \emph{Journal of Financial Economics}, 1985.
+\item A.~Hawkes. Spectra of some self-exciting and mutually exciting point processes. \emph{Biometrika}, 1971.
+\item E.~Brown, R.~Barbieri, V.~Ventura, R.~Kass and L.~Frank. The time-rescaling theorem and its application to neural spike train data analysis. \emph{Neural Computation}, 2002.
+\item F.~Black. The pricing of commodity contracts. \emph{Journal of Financial Economics}, 1976.
+\end{enumerate}
+
+\end{document}
